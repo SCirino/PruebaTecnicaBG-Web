@@ -61,8 +61,13 @@ import { ToastService } from '../../core/services/toast.service';
         </form>
 
         <div class="mt-6 pt-5 border-t border-slate-100 text-xs text-slate-500 flex flex-col gap-1">
-          <p class="font-medium text-slate-600">Credenciales de prueba:</p>
-          <p>Usuario: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">admin</code> / Clave: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">Admin123!</code></p>
+          <p class="font-medium text-slate-600">Credenciales de prueba (clic para usar):</p>
+          <button type="button" (click)="usarCredenciales('admin', 'Admin123!')" class="text-left px-2 py-1.5 rounded-lg hover:bg-slate-100 transition">
+            Admin: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">admin</code> / <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">Admin123!</code>
+          </button>
+          <button type="button" (click)="usarCredenciales('operador', 'Operador123!')" class="text-left px-2 py-1.5 rounded-lg hover:bg-slate-100 transition">
+            Operador: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">operador</code> / <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">Operador123!</code>
+          </button>
         </div>
       </div>
     </div>
@@ -80,6 +85,10 @@ export class LoginComponent {
     username: ['', [Validators.required]],
     password: ['', [Validators.required]]
   });
+
+  usarCredenciales(usuario: string, clave: string): void {
+    this.form.setValue({ username: usuario, password: clave });
+  }
 
   onSubmit(): void {
     if (this.form.invalid) {

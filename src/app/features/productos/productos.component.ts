@@ -1,67 +1,30 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { ProductoService } from '../../core/services/producto.service';
 import { ProveedorService } from '../../core/services/proveedor.service';
 import { ToastService } from '../../core/services/toast.service';
-import { Producto, Proveedor } from '../../core/models/models';
+import { Producto, ProductoLote, Proveedor, UpdateProductoRequest } from '../../core/models/models';
+import { DataTableCellDirective, DataTableColumn, DataTableComponent } from '../../shared/components/data-table/data-table.component';
+import { AppIconComponent } from '../../shared/components/icon/app-icon.component';
+import { AppSkeletonComponent } from '../../shared/components/skeleton/app-skeleton.component';
+import { AppFilterPanelComponent, FilterField, FilterValues } from '../../shared/components/filter-panel/app-filter-panel.component';
 import { ProductoFormModalComponent } from './producto-form-modal.component';
+
+export interface ProductoFila {
+  producto: Producto;
+  lote: ProductoLote | null;
+  mejorPrecio: boolean;
+}
 
 @Component({
   selector: 'app-productos',
   standalone: true,
-  imports: [CommonModule, FormsModule, ProductoFormModalComponent],
+  imports: [CommonModule, ProductoFormModalComponent, DataTableComponent, DataTableCellDirective, AppIconComponent, AppSkeletonComponent, AppFilterPanelComponent],
   template: `
-    <div class="min-h-screen flex flex-col bg-slate-50">
-      <!-- Navbar -->
-      <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-lg bg-indigo-600 text-white font-bold flex items-center justify-center text-sm shadow-sm">
-              IN
-            </div>
-            <div>
-              <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Inventario de Productos</h1>
-              <p class="text-xs text-slate-500 hidden sm:block">Gestión multi-proveedor y control de lotes</p>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-3">
-            <span class="text-xs sm:text-sm text-slate-600 hidden sm:inline">
-              Hola, <strong class="text-slate-900">{{ authService.currentUser()?.username }}</strong>
-            </span>
-            <button
-              type="button"
-              (click)="authService.logout()"
-              class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs sm:text-sm font-medium text-slate-700 transition">
-              Cerrar sesión
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <!-- Main Content -->
-      <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <div class="space-y-6">
         <!-- Toolbar -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div class="relative flex-1 max-w-md">
-            <input
-              type="text"
-              [(ngModel)]="searchTerm"
-              (ngModelChange)="onSearchChange()"
-              placeholder="Buscar por código, nombre, proveedor o lote..."
-              class="w-full pl-4 pr-10 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none shadow-sm" />
-            @if (searchTerm) {
-              <button
-                type="button"
-                (click)="searchTerm = ''; onSearchChange()"
-                class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">
-                ✕
-              </button>
-            }
-          </div>
-
+        <div class="flex flex-col sm:flex-row sm:items-center justify-end gap-4">
           <div class="flex items-center gap-2">
             <button
               type="button"
@@ -79,11 +42,36 @@ import { ProductoFormModalComponent } from './producto-form-modal.component';
           </div>
         </div>
 
+        <app-filter-panel
+          [fields]="campos"
+          (search)="onFiltrar($event)"
+          (clear)="onLimpiar()" />
+
+        <!-- Stats -->
+        @if (!loading() && productos().length > 0) {
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Productos</p>
+              <p class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{{ totalCount() }}</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Lotes en esta página</p>
+              <p class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{{ totalLotes }}</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Stock en esta página</p>
+              <p class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{{ totalStock }}</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Proveedores</p>
+              <p class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{{ proveedores().length }}</p>
+            </div>
+          </div>
+        }
+
         <!-- Loading State -->
         @if (loading()) {
-          <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-500 text-sm">
-            Cargando inventario...
-          </div>
+          <app-skeleton [rows]="5" [columns]="6" />
         } @else if (productos().length === 0) {
           <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center">
             <p class="text-slate-600 font-medium">No se encontraron productos</p>
@@ -91,72 +79,77 @@ import { ProductoFormModalComponent } from './producto-form-modal.component';
           </div>
         } @else {
           <!-- Desktop Table -->
-          <div class="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <table class="w-full text-left border-collapse">
-              <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                  <th class="py-3.5 px-4">Código / Producto</th>
-                  <th class="py-3.5 px-4">Proveedores, Lotes, Precios y Stock</th>
-                  <th class="py-3.5 px-4 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100 text-sm">
-                @for (prod of productos(); track prod.id) {
-                  <tr class="hover:bg-slate-50/70 transition align-top">
-                    <td class="py-4 px-4 w-1/3">
-                      <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-xs font-semibold mb-1">
-                        {{ prod.codigo }}
-                      </span>
-                      <p class="font-semibold text-slate-900">{{ prod.nombre }}</p>
-                      @if (prod.descripcion) {
-                        <p class="text-xs text-slate-500 mt-0.5 line-clamp-2">{{ prod.descripcion }}</p>
-                      }
-                    </td>
-                    <td class="py-4 px-4">
-                      <div class="space-y-1.5">
-                        @for (lote of prod.lotes; track lote.id) {
-                          <div
-                            class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-xs"
-                            [ngClass]="lote.precio === getBestPrice(prod) ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200/80'">
-                            <div class="flex items-center gap-2">
-                              <span class="font-medium text-slate-800">{{ lote.proveedorNombre }}</span>
-                              @if (lote.precio === getBestPrice(prod) && prod.lotes.length > 1) {
-                                <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[10px]">
-                                  Mejor precio
-                                </span>
-                              }
-                            </div>
-                            <div class="flex items-center gap-3">
-                              <span class="text-slate-500">Lote: <strong class="text-slate-700">{{ lote.numeroLote }}</strong></span>
-                              <span class="text-emerald-700 font-semibold">\${{ lote.precio | number:'1.2-2' }}</span>
-                              <span
-                                class="px-2 py-0.5 rounded-full font-medium"
-                                [ngClass]="lote.stock < 5 ? 'bg-rose-100 text-rose-700' : (lote.stock < 10 ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/70 text-slate-700')">
-                                Stock: {{ lote.stock }}
-                              </span>
-                            </div>
-                          </div>
-                        }
-                      </div>
-                    </td>
-                    <td class="py-4 px-4 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        (click)="openEditModal(prod)"
-                        class="px-3 py-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 font-medium text-xs transition mr-1">
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        (click)="confirmDelete(prod)"
-                        class="px-3 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-medium text-xs transition">
-                        Eliminar
-                      </button>
-                    </td>
-                  </tr>
+          <div class="hidden md:block">
+            <app-data-table
+              [columns]="columnas"
+              [rows]="filas()"
+              [rowKey]="filaKey"
+              [groupKey]="grupoKey"
+              emptyMessage="No se encontraron productos.">
+              <ng-template dtCell="producto" let-fila>
+                <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-xs font-semibold">{{ fila.producto.codigo }}</span>
+                <p class="font-semibold text-slate-900 mt-1">{{ fila.producto.nombre }}</p>
+              </ng-template>
+
+              <ng-template dtCell="proveedor" let-fila>
+                @if (fila.lote) {
+                  <span class="text-slate-800">{{ fila.lote.proveedorNombre }}</span>
+                  @if (fila.mejorPrecio) {
+                    <span class="ml-2 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[10px]">Mejor precio</span>
+                  }
+                } @else {
+                  <span class="text-xs italic text-slate-400">Sin lotes registrados</span>
                 }
-              </tbody>
-            </table>
+              </ng-template>
+
+              <ng-template dtCell="lote" let-fila>
+                @if (fila.lote) {
+                  <span class="font-mono text-xs text-slate-700">{{ fila.lote.numeroLote }}</span>
+                }
+              </ng-template>
+
+              <ng-template dtCell="precio" let-fila>
+                @if (fila.lote) {
+                  <span class="tabular-nums font-semibold text-slate-900">\${{ fila.lote.precio | number:'1.2-2' }}</span>
+                }
+              </ng-template>
+
+              <ng-template dtCell="stock" let-fila>
+                @if (fila.lote; as lote) {
+                  <span
+                    class="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-full text-xs font-medium tabular-nums"
+                    [ngClass]="lote.stock < 5 ? 'bg-rose-100 text-rose-700' : (lote.stock < 10 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700')">
+                    {{ lote.stock }}
+                  </span>
+                }
+              </ng-template>
+
+              <ng-template dtCell="estado" let-fila>
+                @if (fila.lote || fila.producto.lotes.length === 0) {
+                  <span
+                    class="inline-block px-2 py-0.5 rounded-full text-xs font-medium tabular-nums"
+                    [ngClass]="fila.producto.activo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'">
+                    {{ fila.producto.activo ? '1 · Activo' : '0 · Inactivo' }}
+                  </span>
+                }
+              </ng-template>
+
+              <ng-template dtCell="acciones" let-fila>
+                <div class="flex justify-end gap-2">
+                  @if (auth.esAdmin()) {
+                  <button type="button" (click)="openEditModal(fila.producto)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 font-medium text-xs transition">
+                    <app-icon name="pencil" class="w-4 h-4" />
+                    Editar
+                  </button>
+                  <button type="button" (click)="toggleActivo(fila.producto)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-white font-medium text-xs transition"
+                    [ngClass]="fila.producto.activo ? 'border-rose-200 text-rose-700 hover:bg-rose-50' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'">
+                    <app-icon name="power" class="w-4 h-4" />
+                    {{ fila.producto.activo ? 'Desactivar' : 'Activar' }}
+                  </button>
+                  }
+                </div>
+              </ng-template>
+            </app-data-table>
           </div>
 
           <!-- Mobile Cards -->
@@ -191,6 +184,7 @@ import { ProductoFormModalComponent } from './producto-form-modal.component';
                 </div>
 
                 <div class="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                  @if (auth.esAdmin()) {
                   <button
                     type="button"
                     (click)="openEditModal(prod)"
@@ -199,10 +193,12 @@ import { ProductoFormModalComponent } from './producto-form-modal.component';
                   </button>
                   <button
                     type="button"
-                    (click)="confirmDelete(prod)"
-                    class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-medium text-xs">
-                    Eliminar
+                    (click)="toggleActivo(prod)"
+                    class="px-3 py-1.5 rounded-lg font-medium text-xs"
+                    [ngClass]="prod.activo ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'">
+                    {{ prod.activo ? 'Desactivar' : 'Activar' }}
                   </button>
+                  }
                 </div>
               </div>
             }
@@ -232,8 +228,6 @@ import { ProductoFormModalComponent } from './producto-form-modal.component';
             </div>
           }
         }
-      </main>
-
       <!-- Modal Form -->
       @if (showModal()) {
         <app-producto-form-modal
@@ -242,44 +236,40 @@ import { ProductoFormModalComponent } from './producto-form-modal.component';
           (closed)="showModal.set(false)"
           (saved)="onSaved()" />
       }
-
-      <!-- Modal Confirmación Eliminar -->
-      @if (productoToDelete()) {
-        <div class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
-            <h3 class="text-lg font-bold text-slate-900">Confirmar eliminación</h3>
-            <p class="text-sm text-slate-600">
-              ¿Está seguro de eliminar el producto
-              <strong class="text-slate-900">{{ productoToDelete()?.nombre }}</strong>
-              ({{ productoToDelete()?.codigo }})? Esta acción no se puede deshacer.
-            </p>
-            <div class="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                (click)="productoToDelete.set(null)"
-                class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium">
-                Cancelar
-              </button>
-              <button
-                type="button"
-                (click)="executeDelete()"
-                class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">
-                Eliminar
-              </button>
-            </div>
-          </div>
-        </div>
-      }
     </div>
   `
 })
 export class ProductosComponent implements OnInit {
-  readonly authService = inject(AuthService);
   private readonly productoService = inject(ProductoService);
+  readonly auth = inject(AuthService);
   private readonly proveedorService = inject(ProveedorService);
   private readonly toast = inject(ToastService);
 
   readonly productos = signal<Producto[]>([]);
+  readonly filas = computed<ProductoFila[]>(() =>
+    this.productos().flatMap((producto): ProductoFila[] => {
+      if (!producto.lotes.length) {
+        return [{ producto, lote: null, mejorPrecio: false }];
+      }
+      const mejor = this.getBestPrice(producto);
+      return producto.lotes.map((lote) => ({
+        producto,
+        lote,
+        mejorPrecio: producto.lotes.length > 1 && lote.precio === mejor
+      }));
+    })
+  );
+  readonly filaKey = (fila: ProductoFila): unknown => fila.lote?.id ?? `p-${fila.producto.id}`;
+  readonly grupoKey = (fila: ProductoFila): unknown => fila.producto.id;
+  readonly columnas: DataTableColumn[] = [
+    { key: 'producto', header: 'Producto', grouped: true },
+    { key: 'proveedor', header: 'Proveedor' },
+    { key: 'lote', header: 'Lote' },
+    { key: 'precio', header: 'Precio', align: 'right' },
+    { key: 'stock', header: 'Stock', align: 'center' },
+    { key: 'estado', header: 'Estado', align: 'center', grouped: true },
+    { key: 'acciones', header: 'Acciones', align: 'right', grouped: true }
+  ];
   readonly proveedores = signal<Proveedor[]>([]);
   readonly loading = signal(false);
   readonly totalCount = signal(0);
@@ -288,10 +278,24 @@ export class ProductosComponent implements OnInit {
 
   readonly showModal = signal(false);
   readonly selectedProducto = signal<Producto | null>(null);
-  readonly productoToDelete = signal<Producto | null>(null);
 
-  searchTerm = '';
-  private searchTimeout?: ReturnType<typeof setTimeout>;
+  filtros: Record<string, string> = {};
+
+  readonly campos: FilterField[] = [
+    { key: 'codigo', label: 'Código', placeholder: 'Ingrese código' },
+    { key: 'nombre', label: 'Nombre', placeholder: 'Ingrese nombre' },
+    { key: 'proveedor', label: 'Proveedor', placeholder: 'Ingrese proveedor' },
+    { key: 'lote', label: 'Lote', placeholder: 'Ingrese lote' },
+    {
+      key: 'activo',
+      label: 'Estado',
+      type: 'select',
+      options: [
+        { value: 'true', label: 'Activo' },
+        { value: 'false', label: 'Inactivo' }
+      ]
+    }
+  ];
 
   ngOnInit(): void {
     this.loadProveedores();
@@ -300,13 +304,13 @@ export class ProductosComponent implements OnInit {
 
   loadProveedores(): void {
     this.proveedorService.getAll().subscribe({
-      next: (data) => this.proveedores.set(data)
+      next: (data) => this.proveedores.set(data.filter((p) => p.activo))
     });
   }
 
   loadProductos(): void {
     this.loading.set(true);
-    this.productoService.getAll(this.searchTerm, this.page(), this.pageSize).subscribe({
+    this.productoService.getAll(this.filtros, this.page(), this.pageSize).subscribe({
       next: (res) => {
         this.productos.set(res.items);
         this.totalCount.set(res.totalCount);
@@ -318,12 +322,16 @@ export class ProductosComponent implements OnInit {
     });
   }
 
-  onSearchChange(): void {
-    clearTimeout(this.searchTimeout);
-    this.searchTimeout = setTimeout(() => {
-      this.page.set(1);
-      this.loadProductos();
-    }, 300);
+  onFiltrar(values: FilterValues): void {
+    this.filtros = values;
+    this.page.set(1);
+    this.loadProductos();
+  }
+
+  onLimpiar(): void {
+    this.filtros = {};
+    this.page.set(1);
+    this.loadProductos();
   }
 
   changePage(newPage: number): void {
@@ -346,22 +354,24 @@ export class ProductosComponent implements OnInit {
     this.loadProductos();
   }
 
-  confirmDelete(producto: Producto): void {
-    this.productoToDelete.set(producto);
-  }
+  toggleActivo(producto: Producto): void {
+    const payload: UpdateProductoRequest = {
+      codigo: producto.codigo,
+      nombre: producto.nombre,
+      descripcion: producto.descripcion,
+      activo: !producto.activo,
+      lotes: producto.lotes.map((l) => ({
+        proveedorId: l.proveedorId,
+        numeroLote: l.numeroLote,
+        precio: l.precio,
+        stock: l.stock
+      }))
+    };
 
-  executeDelete(): void {
-    const producto = this.productoToDelete();
-    if (!producto) return;
-
-    this.productoService.delete(producto.id).subscribe({
+    this.productoService.update(producto.id, payload).subscribe({
       next: () => {
-        this.productoToDelete.set(null);
-        this.toast.success('Producto eliminado correctamente.');
+        this.toast.success(payload.activo ? 'Producto activado correctamente.' : 'Producto desactivado correctamente.');
         this.loadProductos();
-      },
-      error: () => {
-        this.productoToDelete.set(null);
       }
     });
   }
@@ -369,6 +379,14 @@ export class ProductosComponent implements OnInit {
   getBestPrice(producto: Producto): number {
     if (!producto.lotes.length) return 0;
     return Math.min(...producto.lotes.map((l) => l.precio));
+  }
+
+  get totalLotes(): number {
+    return this.productos().reduce((acc, p) => acc + p.lotes.length, 0);
+  }
+
+  get totalStock(): number {
+    return this.productos().reduce((acc, p) => acc + p.lotes.reduce((s, l) => s + l.stock, 0), 0);
   }
 
   exportCsv(): void {
