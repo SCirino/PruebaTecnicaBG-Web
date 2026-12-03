@@ -1,11 +1,10 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { LoginRequest, LoginResponse, Usuario } from '../models/models';
 
-const TOKEN_KEY = 'inventario_jwt_token';
 const USER_KEY = 'inventario_usuario';
 
 @Injectable({ providedIn: 'root' })
@@ -14,11 +13,11 @@ export class AuthService {
   private readonly router = inject(Router);
 
   readonly currentUser = signal<Usuario | null>(this.loadStoredUser());
+  readonly esAdmin = computed(() => this.currentUser()?.rol === 'Admin');
 
   login(credentials: LoginRequest): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(`${environment.apiUrl}/auth/login`, credentials).pipe(
       tap((res) => {
-        localStorage.setItem(TOKEN_KEY, res.token);
         localStorage.setItem(USER_KEY, JSON.stringify(res.usuario));
         this.currentUser.set(res.usuario);
       })
@@ -26,18 +25,14 @@ export class AuthService {
   }
 
   logout(): void {
-    localStorage.removeItem(TOKEN_KEY);
+    this.http.post(`${environment.apiUrl}/auth/logout`, {}).subscribe({ error: () => undefined });
     localStorage.removeItem(USER_KEY);
     this.currentUser.set(null);
     this.router.navigate(['/login']);
   }
 
-  getToken(): string | null {
-    return localStorage.getItem(TOKEN_KEY);
-  }
-
   isAuthenticated(): boolean {
-    return !!this.getToken();
+    return this.currentUser() !== null;
   }
 
   private loadStoredUser(): Usuario | null {

@@ -14,13 +14,15 @@ export class ProductoService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/productos`;
 
-  getAll(search = '', page = 1, pageSize = 10): Observable<PagedResult<Producto>> {
+  getAll(filtros: Record<string, string> = {}, page = 1, pageSize = 10): Observable<PagedResult<Producto>> {
     let params = new HttpParams()
       .set('page', page)
       .set('pageSize', pageSize);
 
-    if (search.trim()) {
-      params = params.set('search', search.trim());
+    for (const [key, value] of Object.entries(filtros)) {
+      if (value.trim()) {
+        params = params.set(key, value.trim());
+      }
     }
 
     return this.http.get<PagedResult<Producto>>(this.baseUrl, { params });
@@ -36,9 +38,5 @@ export class ProductoService {
 
   update(id: number, payload: UpdateProductoRequest): Observable<Producto> {
     return this.http.put<Producto>(`${this.baseUrl}/${id}`, payload);
-  }
-
-  delete(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/${id}`);
   }
 }

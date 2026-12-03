@@ -11,7 +11,6 @@ export interface LoginRequest {
 }
 
 export interface LoginResponse {
-  token: string;
   expiracion: string;
   usuario: Usuario;
 }
@@ -65,10 +64,45 @@ export interface PagedResult<T> {
   pageSize: number;
 }
 
+export interface NavItem {
+  label: string;
+  route: string;
+  icon: IconName;
+}
+
+export type IconName =
+  | 'box'
+  | 'truck'
+  | 'pencil'
+  | 'trash'
+  | 'plus'
+  | 'logout'
+  | 'menu'
+  | 'chevron-left'
+  | 'chevron-right'
+  | 'power'
+  | 'filter'
+  | 'search'
+  | 'chevron-down'
+  | 'chevron-up';
+
+export interface UpdateProveedorRequest {
+  nombre: string;
+  ruc: string;
+  contacto: string;
+  activo: boolean;
+}
+
 export interface Proveedor {
   id: number;
   nombre: string;
   ruc: string;
   contacto: string;
   activo: boolean;
+}
+
+export interface CreateProveedorRequest {
+  nombre: string;
+  ruc: string;
+  contacto: string;
 }
