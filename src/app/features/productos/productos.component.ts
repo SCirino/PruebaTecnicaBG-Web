@@ -17,6 +17,13 @@ export interface ProductoFila {
   mejorPrecio: boolean;
 }
 
+function claseStock(stock: number | undefined): string {
+  if (stock === undefined) return '';
+  if (stock <= 1) return 'bg-rose-100';
+  if (stock === 5) return 'bg-amber-100';
+  return '';
+}
+
 @Component({
   selector: 'app-productos',
   standalone: true,
@@ -85,6 +92,7 @@ export interface ProductoFila {
               [rows]="filas()"
               [rowKey]="filaKey"
               [groupKey]="grupoKey"
+              [cellClass]="filaClase"
               emptyMessage="No se encontraron productos.">
               <ng-template dtCell="producto" let-fila>
                 <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-xs font-semibold">{{ fila.producto.codigo }}</span>
@@ -116,6 +124,7 @@ export interface ProductoFila {
 
               <ng-template dtCell="stock" let-fila>
                 @if (fila.lote; as lote) {
+                  
                   <span
                     class="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-full text-xs font-medium tabular-nums"
                     [ngClass]="lote.stock < 5 ? 'bg-rose-100 text-rose-700' : (lote.stock < 10 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700')">
@@ -261,6 +270,10 @@ export class ProductosComponent implements OnInit {
   );
   readonly filaKey = (fila: ProductoFila): unknown => fila.lote?.id ?? `p-${fila.producto.id}`;
   readonly grupoKey = (fila: ProductoFila): unknown => fila.producto.id;
+  readonly filaClase = (fila: ProductoFila): string => claseStock(this.stockMinimo(fila.producto));
+  stockMinimo(producto: Producto): number | undefined {
+    return producto.lotes.length ? Math.min(...producto.lotes.map((l) => l.stock)) : undefined;
+  }
   readonly columnas: DataTableColumn[] = [
     { key: 'producto', header: 'Producto', grouped: true },
     { key: 'proveedor', header: 'Proveedor' },
