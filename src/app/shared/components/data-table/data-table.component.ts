@@ -44,8 +44,8 @@ export class DataTableCellDirective {
                   @if (!col.grouped || spans()[i] > 0) {
                     <td
                       class="py-3 px-4 align-middle"
-                      [attr.rowspan]="col.grouped && spans()[i] > 1 ? spans()[i] : null"
-                      [ngClass]="alignClass(col.align)">
+                      [ngClass]="[alignClass(col.align), cellClassOf(row, col)]"
+                      [attr.rowspan]="col.grouped && spans()[i] > 1 ? spans()[i] : null">
                       @if (templateFor(col.key); as tpl) {
                         <ng-container *ngTemplateOutlet="tpl; context: { $implicit: row, column: col }" />
                       } @else {
@@ -74,6 +74,7 @@ export class DataTableComponent<T> {
   readonly rowKey = input<(row: T) => unknown>((row: T) => (row as { id?: unknown }).id ?? row);
   readonly emptyMessage = input('No hay registros para mostrar.');
   readonly groupKey = input<((row: T) => unknown) | null>(null);
+  readonly cellClass = input<((row: T, col: DataTableColumn) => string) | null>(null);
 
   private readonly cellTemplates = contentChildren(DataTableCellDirective);
 
@@ -96,6 +97,10 @@ export class DataTableComponent<T> {
 
   templateFor(key: string): TemplateRef<unknown> | undefined {
     return this.cellTemplates().find((cell) => cell.dtCell() === key)?.template;
+  }
+
+  cellClassOf(row: T, col: DataTableColumn): string {
+    return this.cellClass()?.(row, col) ?? '';
   }
 
   valueOf(row: T, key: string): unknown {
